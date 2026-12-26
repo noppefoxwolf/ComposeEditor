@@ -3,9 +3,6 @@ import UIKit
 extension NSAttributedString.Key {
     static let markedTextLiteral = NSAttributedString.Key("TokenTextView.literal")
     static let markedTextBehavior = NSAttributedString.Key("TokenTextView.behavior")
-    static let markedTextOriginalForegroundColor = NSAttributedString.Key(
-        "TokenTextView.originalForegroundColor"
-    )
 }
 
 struct MarkedAttachment {

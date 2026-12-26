@@ -95,13 +95,14 @@ struct BuiltinBehaviorTests {
         textView.applyBehaviorAttributes(in: nil)
 
         for location in 0..<url.utf16.count {
-            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == textView.tintColor)
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == .systemOrange)
         }
-        #expect(textView.textStorage.attribute(.foregroundColor, at: url.utf16.count + 1, effectiveRange: nil) as? UIColor == .systemOrange)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: url.utf16.count + 1) == .systemOrange)
 
         textView.textStorage.replaceCharacters(in: NSRange(location: 0, length: url.utf16.count), with: "plain")
         textView.applyBehaviorAttributes(in: NSRange(location: 0, length: 5))
-        #expect(textView.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == .systemOrange)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: 0) == .systemOrange)
     }
 
     @Test func hashtagBehaviorMatchesUnicodeTags() {
@@ -284,9 +285,6 @@ struct BuiltinBehaviorTests {
             return
         }
 
-        var typingAttributes = textView.typingAttributes
-        typingAttributes[.foregroundColor] = textView.tintColor
-        textView.typingAttributes = typingAttributes
         textView.applySuggestion("#swift", for: context)
         textView.applyBehaviorAttributes(in: NSRange(location: 0, length: textView.textStorage.length))
         textView.handleTextViewDidChangeSelection(textView)
@@ -453,8 +451,8 @@ struct BuiltinBehaviorTests {
         let mentionRange = (text as NSString).range(of: "@noppe@mastodon.social")
         let shortcodeRange = (text as NSString).range(of: ":star:")
 
-        #expect(storage.attribute(.foregroundColor, at: hashtagRange.location, effectiveRange: nil) as? UIColor == textView.tintColor)
-        #expect(storage.attribute(.foregroundColor, at: mentionRange.location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: hashtagRange.location) == textView.tintColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: mentionRange.location) == textView.tintColor)
         #expect(storage.attribute(.attachment, at: shortcodeRange.location, effectiveRange: nil) != nil)
     }
 
@@ -474,10 +472,10 @@ struct BuiltinBehaviorTests {
 
         let hashtagRange = NSRange(location: 0, length: (textView.text as NSString).length)
         textView.selectedRange = NSRange(location: NSMaxRange(hashtagRange), length: 0)
-        textView.updateTypingAttributesForegroundColor()
+        textView.handleTextViewDidChangeSelection(textView)
 
         #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
-        #expect(textView.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == textView.tintColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: 0) == textView.tintColor)
 
         let insertedText = " :star: hoge"
         let insertionRange = NSRange(location: textView.textStorage.length, length: 0)
@@ -505,7 +503,7 @@ struct BuiltinBehaviorTests {
         window.addSubview(textView)
         textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
         textView.handleTextViewDidChangeSelection(textView)
-        #expect(textView.textStorage.attribute(.foregroundColor, at: 1, effectiveRange: nil) as? UIColor == textView.tintColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: 1) == textView.tintColor)
 
         // Exercise UITextInput replacement, rather than the editor's own token
         // suggestions: the English prediction replaces the word after "#".
@@ -534,8 +532,9 @@ struct BuiltinBehaviorTests {
         textView.handleTextViewDidChangeSelection(textView)
 
         #expect(textView.text == "#Now Playing next")
-        #expect(textView.textStorage.attribute(.foregroundColor, at: 1, effectiveRange: nil) as? UIColor == textView.tintColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: 1) == textView.tintColor)
         for location in 4..<textView.textStorage.length {
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == originalColor)
             #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == originalColor)
         }
         #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
@@ -567,28 +566,9 @@ struct BuiltinBehaviorTests {
         #expect(textView.text == (atDocumentEnd ? "#NowPlaying next" : "#Now Playing"))
         let plainTextStart = atDocumentEnd ? "#NowPlaying".utf16.count : "#Now".utf16.count
         for location in plainTextStart..<textView.textStorage.length {
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == originalColor)
             #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == originalColor)
-            #expect(textView.textStorage.attribute(.markedTextOriginalForegroundColor, at: location, effectiveRange: nil) == nil)
         }
-        #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
-        #expect(textView.typingAttributes[.markedTextOriginalForegroundColor] == nil)
-    }
-
-    @Test func clearingHashtagResetsTypingForegroundColor() {
-        let textView = makeTextView("")
-        let originalColor = UIColor.systemOrange
-        textView.textColor = originalColor
-        textView.text = "#hashtag"
-        textView.register(HashtagTokenBehavior())
-        textView.applyBehaviorAttributes(in: nil)
-
-        var typingAttributes = textView.typingAttributes
-        typingAttributes[.foregroundColor] = textView.tintColor
-        textView.typingAttributes = typingAttributes
-        textView.text = ""
-        textView.selectedRange = NSRange(location: 0, length: 0)
-        textView.applyBehaviorAttributes(in: nil)
-
         #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
     }
 
@@ -604,7 +584,7 @@ struct BuiltinBehaviorTests {
         // 1. Hashtag at start is tinted.
         let hashtagLength = "#きつねかわいい".utf16.count
         for location in 0..<hashtagLength {
-            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == textView.tintColor)
         }
 
         // 2. Move caret to start (location 0) and insert a space via insertText.
@@ -633,34 +613,57 @@ struct BuiltinBehaviorTests {
         #expect(textView.text == "最新バージョン #きつねかわいい")
         let plainTextLength = "最新バージョン ".utf16.count
         for location in 0..<plainTextLength {
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == originalColor)
             #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == originalColor)
-            #expect(textView.textStorage.attribute(.markedTextOriginalForegroundColor, at: location, effectiveRange: nil) == nil)
         }
         for location in plainTextLength..<textView.textStorage.length {
-            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == textView.tintColor)
         }
         #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
     }
 
-    @Test func applyBehaviorAttributesResetsUntokenizedTintColorWithoutOriginalColorAttribute() {
-        let textView = makeTextView("#きつねかわいい")
+    @Test func behaviorAttributesUseRenderingAttributesWithoutMutatingTextStorage() {
+        let textView = makeTextView("#swift plain")
         let originalColor = UIColor.systemOrange
         textView.textColor = originalColor
         textView.tintColor = .systemBlue
         textView.register(HashtagTokenBehavior())
         textView.applyBehaviorAttributes(in: nil)
 
-        // Simulate UIKit inserting a space at location 0 with inherited tintColor
-        // and without the custom .markedTextOriginalForegroundColor attribute.
-        let leakedSpace = NSAttributedString(string: " ", attributes: [.foregroundColor: textView.tintColor!])
-        textView.textStorage.insert(leakedSpace, at: 0)
-        textView.applyBehaviorAttributes(in: NSRange(location: 0, length: 1))
-
-        #expect(textView.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == originalColor)
-        #expect(textView.textStorage.attribute(.markedTextOriginalForegroundColor, at: 0, effectiveRange: nil) == nil)
-        for location in 1..<textView.textStorage.length {
-            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        // textStorage must remain untouched (originalColor, no custom restoration attribute).
+        for location in 0..<textView.textStorage.length {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == originalColor)
         }
+        // Rendered color via TextKit 2 layout fragments must reflect tintColor for #swift and originalColor for plain.
+        for location in 0..<"#swift".utf16.count {
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == textView.tintColor)
+        }
+        let plainStart = "#swift ".utf16.count
+        for location in plainStart..<textView.textStorage.length {
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == originalColor)
+        }
+    }
+
+    private func renderedForegroundColor(in textView: TokenTextView, atUTF16Location location: Int) -> UIColor? {
+        guard let textLayoutManager = textView.textLayoutManager,
+              let textContentManager = textLayoutManager.textContentManager,
+              let targetLocation = textContentManager.location(
+                textContentManager.documentRange.location,
+                offsetBy: location
+              ) else {
+            return nil
+        }
+
+        var renderingColor: UIColor?
+        textLayoutManager.enumerateRenderingAttributes(from: targetLocation, reverse: false) { _, attributes, textRange in
+            if textRange.contains(targetLocation),
+               let color = attributes[.foregroundColor] as? UIColor {
+                renderingColor = color
+            }
+            return false
+        }
+        return renderingColor
+            ?? (textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor)
     }
 
     @Test func insertTextWithWiredDelegatePreservesInsertedHashtagTintColor() {
@@ -696,8 +699,8 @@ struct BuiltinBehaviorTests {
 
         #expect(textView.text == "#swift #きつねかわいい")
         for location in 0..<"#swift".utf16.count {
-            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+            #expect(renderedForegroundColor(in: textView, atUTF16Location: location) == textView.tintColor)
         }
-        #expect(textView.textStorage.attribute(.foregroundColor, at: "#swift".utf16.count, effectiveRange: nil) as? UIColor == originalColor)
+        #expect(renderedForegroundColor(in: textView, atUTF16Location: "#swift".utf16.count) == originalColor)
     }
 }

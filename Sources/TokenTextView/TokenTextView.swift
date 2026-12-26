@@ -9,7 +9,6 @@ open class TokenTextView: TextEditorTextView {
     var hasTrackedChangeSinceLastNotification = false
     var requiresFullScanAfterMarkedText = false
     var didPerformInitialTextScan = false
-    var originalTypingForegroundColor: UIColor?
     var pasteboard = UIPasteboard.general
 
     /// Receives text and editing-state notifications. The host owns and retains the delegate.
@@ -126,11 +125,6 @@ open class TokenTextView: TextEditorTextView {
             replacingThrough: NSMaxRange(context.tokenRange)
         )
 
-        let originalColor = originalForegroundColor(atUTF16Location: context.tokenRange.location)
-            ?? originalTypingForegroundColor ?? textColor ?? .label
-        originalTypingForegroundColor = originalColor
-        setTypingForegroundColor(originalColor)
-
         virtualKeyboard.replaceText(tokenRange, withText: appliedText)
 
         let replacementRange = NSRange(
@@ -150,10 +144,7 @@ open class TokenTextView: TextEditorTextView {
             selectedRange = NSRange(location: replacementEnd + 1, length: 0)
         }
 
-        textStorage.removeAttribute(.markedTextOriginalForegroundColor, range: replacementRange)
-        textStorage.addAttribute(.foregroundColor, value: originalColor, range: replacementRange)
         applyBehaviorAttributes(in: replacementRange)
-        updateTypingAttributesForegroundColor()
     }
 
     public override func didMoveToWindow() {
@@ -175,38 +166,6 @@ open class TokenTextView: TextEditorTextView {
     public override func deleteBackward() {
         guard !expandMarkedAttachmentBeforeCaret() else { return }
         super.deleteBackward()
-    }
-
-    public override func insertText(_ text: String) {
-        let replacementRange = markedTextRange ?? selectedTextRange
-        let location = replacementRange.map { offset(from: beginningOfDocument, to: $0.start) }
-        let originalColor = location.flatMap { originalForegroundColor(atUTF16Location: $0) }
-            ?? originalTypingForegroundColor
-
-        if let originalColor {
-            setTypingForegroundColor(originalColor)
-        }
-
-        super.insertText(text)
-    }
-
-    public override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
-        let replacementRange = markedTextRange ?? selectedTextRange
-        let location = replacementRange.map { offset(from: beginningOfDocument, to: $0.start) }
-        let originalColor = location.flatMap { originalForegroundColor(atUTF16Location: $0) }
-
-        super.setMarkedText(markedText, selectedRange: selectedRange)
-
-        // UIKit can keep the token's foreground color while dropping custom
-        // attributes during prediction replacement. Preserve the restoration
-        // color so the normal commit scan can clear highlighting outside tokens.
-        if let originalColor, let markedTextRange {
-            let range = NSRange(
-                location: offset(from: beginningOfDocument, to: markedTextRange.start),
-                length: offset(from: markedTextRange.start, to: markedTextRange.end)
-            )
-            textStorage.addAttribute(.markedTextOriginalForegroundColor, value: originalColor, range: range)
-        }
     }
 
     public override func performDefaultCut(_ sender: Any?) {
