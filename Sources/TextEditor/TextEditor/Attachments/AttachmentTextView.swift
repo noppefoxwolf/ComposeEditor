@@ -1,6 +1,6 @@
 import UIKit
 
-open class AttachmentTextView: NativePlaceholderTextView {
+open class AttachmentTextView: PlaceholderTextView {
     /// Horizontal bounds for an attachment slot. Neither option adds text padding.
     public enum AttachmentHorizontalLayout: Equatable {
         /// Stay inside the horizontal safe area (and the leading column for top/bottom slots).
