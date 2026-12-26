@@ -39,7 +39,6 @@ extension TokenTextView {
     public func handleTextViewDidChangeSelection(_ textView: UITextView) {
         textView.assertUsesTextKit2()
         guard !isReplacingMatches else { return }
-        updateTypingAttributesForegroundColor()
         notifyEditingStateChange()
     }
 
