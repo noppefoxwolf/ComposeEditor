@@ -26,6 +26,17 @@ extension TokenTextView {
         }
 
         storage.beginEditing()
+        if let baseColor = originalTypingForegroundColor ?? originalColors.first?.color {
+            var leakedTintRanges: [NSRange] = []
+            storage.enumerateAttribute(.foregroundColor, in: range, options: []) { value, effectiveRange, _ in
+                if let color = value as? UIColor, color == tintColor {
+                    leakedTintRanges.append(effectiveRange)
+                }
+            }
+            for leakedRange in leakedTintRanges {
+                storage.addAttribute(.foregroundColor, value: baseColor, range: leakedRange)
+            }
+        }
         for originalColor in originalColors {
             originalTypingForegroundColor = originalColor.color
             storage.addAttribute(.foregroundColor, value: originalColor.color, range: originalColor.range)

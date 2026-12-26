@@ -591,4 +591,113 @@ struct BuiltinBehaviorTests {
 
         #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
     }
+
+    @Test func insertingSpaceBeforeLeadingHashtagAndTypingAtStartDoesNotCarryTintColor() {
+        let textView = makeTextView("#きつねかわいい")
+        let originalColor = UIColor.systemOrange
+        textView.textColor = originalColor
+        textView.tintColor = .systemBlue
+        textView.register(HashtagTokenBehavior())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.addSubview(textView)
+
+        // 1. Hashtag at start is tinted.
+        let hashtagLength = "#きつねかわいい".utf16.count
+        for location in 0..<hashtagLength {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        }
+
+        // 2. Move caret to start (location 0) and insert a space via insertText.
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.handleTextViewDidChangeSelection(textView)
+        #expect(textView.shouldChangeText(in: NSRange(location: 0, length: 0), replacementText: " "))
+        textView.insertText(" ")
+        textView.handleTextViewDidChange(textView)
+        textView.handleTextViewDidChangeSelection(textView)
+
+        #expect(textView.text == " #きつねかわいい")
+        #expect(textView.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == originalColor)
+
+        // 3. Move caret back to start (location 0) and enter Japanese text via marked text.
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.handleTextViewDidChangeSelection(textView)
+        #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
+
+        let prefix = "最新バージョン"
+        textView.setMarkedText(prefix, selectedRange: NSRange(location: prefix.utf16.count, length: 0))
+        textView.handleTextViewDidChange(textView)
+        textView.unmarkText()
+        textView.handleTextViewDidChange(textView)
+        textView.handleTextViewDidChangeSelection(textView)
+
+        #expect(textView.text == "最新バージョン #きつねかわいい")
+        let plainTextLength = "最新バージョン ".utf16.count
+        for location in 0..<plainTextLength {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == originalColor)
+            #expect(textView.textStorage.attribute(.markedTextOriginalForegroundColor, at: location, effectiveRange: nil) == nil)
+        }
+        for location in plainTextLength..<textView.textStorage.length {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        }
+        #expect(textView.typingAttributes[.foregroundColor] as? UIColor == originalColor)
+    }
+
+    @Test func applyBehaviorAttributesResetsUntokenizedTintColorWithoutOriginalColorAttribute() {
+        let textView = makeTextView("#きつねかわいい")
+        let originalColor = UIColor.systemOrange
+        textView.textColor = originalColor
+        textView.tintColor = .systemBlue
+        textView.register(HashtagTokenBehavior())
+        textView.applyBehaviorAttributes(in: nil)
+
+        // Simulate UIKit inserting a space at location 0 with inherited tintColor
+        // and without the custom .markedTextOriginalForegroundColor attribute.
+        let leakedSpace = NSAttributedString(string: " ", attributes: [.foregroundColor: textView.tintColor!])
+        textView.textStorage.insert(leakedSpace, at: 0)
+        textView.applyBehaviorAttributes(in: NSRange(location: 0, length: 1))
+
+        #expect(textView.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == originalColor)
+        #expect(textView.textStorage.attribute(.markedTextOriginalForegroundColor, at: 0, effectiveRange: nil) == nil)
+        for location in 1..<textView.textStorage.length {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        }
+    }
+
+    @Test func insertTextWithWiredDelegatePreservesInsertedHashtagTintColor() {
+        final class ForwardingDelegate: NSObject, UITextViewDelegate {
+            let allowChanges: Bool
+            init(allowChanges: Bool = true) { self.allowChanges = allowChanges }
+            func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+                guard allowChanges else { return false }
+                return (textView as? TokenTextView)?.shouldChangeText(in: range, replacementText: text) ?? true
+            }
+            func textViewDidChange(_ textView: UITextView) {
+                (textView as? TokenTextView)?.handleTextViewDidChange(textView)
+            }
+            func textViewDidChangeSelection(_ textView: UITextView) {
+                (textView as? TokenTextView)?.handleTextViewDidChangeSelection(textView)
+            }
+        }
+
+        let textView = makeTextView("#きつねかわいい")
+        let originalColor = UIColor.systemOrange
+        textView.textColor = originalColor
+        textView.tintColor = .systemBlue
+        textView.register(HashtagTokenBehavior())
+        let delegate = ForwardingDelegate()
+        textView.delegate = delegate
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.addSubview(textView)
+
+        // Inserting a hashtag via insertText while delegate fires textViewDidChange synchronously
+        // must keep the inserted hashtag tinted.
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.insertText("#swift ")
+
+        #expect(textView.text == "#swift #きつねかわいい")
+        for location in 0..<"#swift".utf16.count {
+            #expect(textView.textStorage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? UIColor == textView.tintColor)
+        }
+        #expect(textView.textStorage.attribute(.foregroundColor, at: "#swift".utf16.count, effectiveRange: nil) as? UIColor == originalColor)
+    }
 }
