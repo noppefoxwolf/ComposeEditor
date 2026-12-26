@@ -5,13 +5,17 @@ open class PlaceholderTextView: UITextView {
 
     let placeholderLabel: UILabel = {
         let label = UILabel()
-        label.textColor = .systemGray
+        label.textColor = .placeholderText
+        label.numberOfLines = 0
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
         return label
     }()
 
     public var placeholder: String? = nil {
         didSet {
             placeholderLabel.text = placeholder
+            applyContentAvailable()
         }
     }
 
@@ -21,8 +25,22 @@ open class PlaceholderTextView: UITextView {
         }
     }
 
+    open override var attributedText: NSAttributedString! {
+        didSet {
+            applyContentAvailable()
+        }
+    }
+
     open override var font: UIFont? {
         didSet { applyFont() }
+    }
+
+    open override var textAlignment: NSTextAlignment {
+        didSet { placeholderLabel.textAlignment = textAlignment }
+    }
+
+    open override var adjustsFontForContentSizeCategory: Bool {
+        didSet { placeholderLabel.adjustsFontForContentSizeCategory = adjustsFontForContentSizeCategory }
     }
 
     open override var textContainerInset: UIEdgeInsets {
@@ -30,11 +48,12 @@ open class PlaceholderTextView: UITextView {
     }
 
     private var topConstraint: NSLayoutConstraint? = nil
-    private var leadingConstraint: NSLayoutConstraint? = nil
+    private var leftConstraint: NSLayoutConstraint? = nil
+    private var rightConstraint: NSLayoutConstraint? = nil
 
     private var cancellables: Set<AnyCancellable> = []
 
-    override init(frame: CGRect, textContainer: NSTextContainer?) {
+    public override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         commonInit()
     }
@@ -45,50 +64,99 @@ open class PlaceholderTextView: UITextView {
     }
 
     private func commonInit() {
-        addSubview(placeholderLabel)
+        if font == nil {
+            font = .preferredFont(forTextStyle: .body)
+        }
+        applyFont()
+        placeholderLabel.textAlignment = textAlignment
+        placeholderLabel.adjustsFontForContentSizeCategory = adjustsFontForContentSizeCategory
+
+        textInputView.addSubview(placeholderLabel)
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        leadingConstraint = placeholderLabel.leadingAnchor.constraint(
-            equalTo: leadingAnchor
+        let top = placeholderLabel.topAnchor.constraint(
+            equalTo: textInputView.topAnchor
         )
-        topConstraint = placeholderLabel.topAnchor.constraint(
-            equalTo: topAnchor
+        let left = placeholderLabel.leftAnchor.constraint(
+            equalTo: textInputView.leftAnchor
         )
-        NSLayoutConstraint.activate(
-            [topConstraint, leadingConstraint].compactMap({ $0 })
+        let right = placeholderLabel.rightAnchor.constraint(
+            equalTo: textInputView.rightAnchor
         )
+        right.priority = .init(999)
+        topConstraint = top
+        leftConstraint = left
+        rightConstraint = right
+        NSLayoutConstraint.activate([top, left, right])
 
         NotificationCenter.default
             .publisher(
                 for: UITextView.textDidChangeNotification,
                 object: self
             )
-            .compactMap({ $0.object as? UITextView })
-            .map({ $0.text.isEmpty })
-            .removeDuplicates()
-            .sink { [unowned self] _ in
-                applyContentAvailable()
+            .sink { [weak self] _ in
+                self?.applyContentAvailable()
             }
             .store(in: &cancellables)
 
         applyInsets()
+        applyContentAvailable()
+    }
+
+    open override func layoutSubviews() {
+        let direction: UISemanticContentAttribute = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            ? .forceRightToLeft : .forceLeftToRight
+        if placeholderLabel.semanticContentAttribute != direction {
+            placeholderLabel.semanticContentAttribute = direction
+        }
+        applyInsets(requestLayout: false)
+        super.layoutSubviews()
+    }
+
+    open override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+        applyContentAvailable()
+    }
+
+    open override func unmarkText() {
+        super.unmarkText()
+        applyContentAvailable()
     }
 
     open func isContentAvailable() -> Bool {
-        !text.isEmpty
+        !(text ?? "").isEmpty || (attributedText?.length ?? 0) > 0 || markedTextRange != nil
     }
 
     public func applyContentAvailable() {
         let isHidden = isContentAvailable()
-        placeholderLabel.isHidden = isHidden
+        if placeholderLabel.isHidden != isHidden {
+            placeholderLabel.isHidden = isHidden
+        }
     }
 
     // https://github.com/Hoangtaiki/PlaceholderUITextView#some-notes
-    private func applyInsets() {
-        topConstraint?.constant = textContainerInset.top
-        // TODO: observe lineFragmentPadding changes
-        leadingConstraint?.constant = textContainerInset.left + textContainer.lineFragmentPadding
-        setNeedsLayout()
+    private func applyInsets(requestLayout: Bool = true) {
+        let padding = textContainer.lineFragmentPadding
+        let top = textContainerInset.top
+        let left = textContainerInset.left + padding
+        let right = -(textContainerInset.right + padding)
+
+        var changed = false
+        if topConstraint?.constant != top {
+            topConstraint?.constant = top
+            changed = true
+        }
+        if leftConstraint?.constant != left {
+            leftConstraint?.constant = left
+            changed = true
+        }
+        if rightConstraint?.constant != right {
+            rightConstraint?.constant = right
+            changed = true
+        }
+        if changed && requestLayout {
+            setNeedsLayout()
+        }
     }
 
     func applyFont() {
