@@ -177,6 +177,19 @@ open class TokenTextView: TextEditorTextView {
         super.deleteBackward()
     }
 
+    public override func insertText(_ text: String) {
+        let replacementRange = markedTextRange ?? selectedTextRange
+        let location = replacementRange.map { offset(from: beginningOfDocument, to: $0.start) }
+        let originalColor = location.flatMap { originalForegroundColor(atUTF16Location: $0) }
+            ?? originalTypingForegroundColor
+
+        if let originalColor {
+            setTypingForegroundColor(originalColor)
+        }
+
+        super.insertText(text)
+    }
+
     public override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
         let replacementRange = markedTextRange ?? selectedTextRange
         let location = replacementRange.map { offset(from: beginningOfDocument, to: $0.start) }
