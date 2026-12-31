@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import UIKit
 @testable import TextEditor
@@ -265,6 +266,42 @@ struct AttachmentLayoutTests {
     }
 
     @Test
+    func updatesTopInsetWhenHostedSwiftUIAttachmentResizes() async throws {
+        let (window, controller, view) = makeWindow()
+        defer { window.isHidden = true }
+        let model = ResizableAttachmentModel(height: 40)
+        let hosting = UIHostingController(rootView: ResizableAttachmentView(model: model))
+        hosting.sizingOptions = .intrinsicContentSize
+        hosting.view.backgroundColor = .clear
+        controller.addChild(hosting)
+        view.topAttachmentsView.addArrangedSubview(hosting.view)
+        hosting.didMove(toParent: controller)
+        settle(window)
+        settle(view)
+
+        let baseTop = view.textContainerInset.top - view.topAttachmentsView.bounds.height
+        #expect(view.topAttachmentsView.bounds.height == 40)
+        #expect(view.textContainerInset.top == baseTop + 40)
+
+        // Grow and shrink the SwiftUI content without manually invalidating AttachmentTextView's layout.
+        model.height = 120
+        try await waitUntil {
+            view.topAttachmentsView.bounds.height == 120
+                && view.textContainerInset.top == baseTop + 120
+        }
+        #expect(view.topAttachmentsView.bounds.height == 120)
+        #expect(view.textContainerInset.top == baseTop + 120)
+
+        model.height = 24
+        try await waitUntil {
+            view.topAttachmentsView.bounds.height == 24
+                && view.textContainerInset.top == baseTop + 24
+        }
+        #expect(view.topAttachmentsView.bounds.height == 24)
+        #expect(view.textContainerInset.top == baseTop + 24)
+    }
+
+    @Test
     func repeatedLayoutAndScrollingDoNotRewriteInsets() {
         let view = InsetTrackingTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         view.topAttachmentsView.addArrangedSubview(box(width: nil, height: 40))
@@ -294,6 +331,16 @@ struct AttachmentLayoutTests {
         view.layoutIfNeeded()
     }
 
+    private func waitUntil(
+        timeout: Duration = .seconds(2),
+        condition: () -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while !condition() && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
     private func makeWindow() -> (UIWindow, UIViewController, AttachmentTextView) {
         let controller = UIViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
@@ -310,6 +357,25 @@ struct AttachmentLayoutTests {
             view.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor),
         ])
         return (window, controller, view)
+    }
+}
+
+@MainActor
+@Observable
+private final class ResizableAttachmentModel {
+    var height: CGFloat
+
+    init(height: CGFloat) {
+        self.height = height
+    }
+}
+
+private struct ResizableAttachmentView: View {
+    var model: ResizableAttachmentModel
+
+    var body: some View {
+        Color.clear
+            .frame(height: model.height)
     }
 }
 

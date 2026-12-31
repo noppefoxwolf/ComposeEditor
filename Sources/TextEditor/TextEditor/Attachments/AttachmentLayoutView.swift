@@ -1,6 +1,13 @@
 import UIKit
 
 final class AttachmentLayoutView: UIView {
+    var onDidLayoutSubviews: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onDidLayoutSubviews?()
+    }
+
     override func hitTest(_ location: CGPoint, with event: UIEvent?) -> UIView? {
         guard point(inside: location, with: event) else { return nil }
 
