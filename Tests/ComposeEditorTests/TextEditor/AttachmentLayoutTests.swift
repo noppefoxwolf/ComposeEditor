@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import UIKit
 @testable import TextEditor
@@ -265,6 +266,37 @@ struct AttachmentLayoutTests {
     }
 
     @Test
+    func updatesTopInsetWhenHostedSwiftUIAttachmentResizes() async {
+        let (window, controller, view) = makeWindow()
+        defer { window.isHidden = true }
+        let model = ResizableAttachmentModel(height: 40)
+        let hosting = UIHostingController(rootView: ResizableAttachmentView(model: model))
+        hosting.sizingOptions = .intrinsicContentSize
+        hosting.view.backgroundColor = .clear
+        controller.addChild(hosting)
+        view.topAttachmentsView.addArrangedSubview(hosting.view)
+        hosting.didMove(toParent: controller)
+        view.placeholder = "Placeholder"
+        settle(window)
+        settle(view)
+
+        let baseTop = view.textContainerInset.top - view.topAttachmentsView.bounds.height
+        #expect(view.topAttachmentsView.bounds.height == 40)
+        #expect(view.textContainerInset.top == baseTop + 40)
+
+        // Grow and shrink the SwiftUI content without manually invalidating AttachmentTextView's layout.
+        model.height = 120
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(view.topAttachmentsView.bounds.height == 120)
+        #expect(view.textContainerInset.top == baseTop + 120)
+
+        model.height = 24
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(view.topAttachmentsView.bounds.height == 24)
+        #expect(view.textContainerInset.top == baseTop + 24)
+    }
+
+    @Test
     func repeatedLayoutAndScrollingDoNotRewriteInsets() {
         let view = InsetTrackingTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         view.topAttachmentsView.addArrangedSubview(box(width: nil, height: 40))
@@ -310,6 +342,35 @@ struct AttachmentLayoutTests {
             view.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor),
         ])
         return (window, controller, view)
+    }
+}
+
+@MainActor
+@Observable
+private final class ResizableAttachmentModel {
+    var height: CGFloat
+
+    init(height: CGFloat) {
+        self.height = height
+    }
+}
+
+private struct ResizableAttachmentView: View {
+    var model: ResizableAttachmentModel
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.blue.opacity(0.35))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.blue, lineWidth: 2)
+                )
+            Text("Top SwiftUI Attachment (\(Int(model.height))pt)")
+                .font(.headline)
+                .foregroundStyle(.blue)
+        }
+        .frame(height: model.height)
     }
 }
 

@@ -33,6 +33,7 @@ open class AttachmentTextView: PlaceholderTextView {
     private let leadingColumnGuide = UILayoutGuide()
     private let editorColumnGuide = UILayoutGuide()
     private var isUpdatingTextContainerInset = false
+    private var isLayingOutAttachments = false
     private var baseTextContainerInset = UIEdgeInsets.zero
     private var horizontalConstraints: [NSLayoutConstraint] = []
     private var horizontalPolicies: [AttachmentHorizontalLayout] = []
@@ -90,6 +91,9 @@ open class AttachmentTextView: PlaceholderTextView {
 
     private func addLayoutGuides() {
         attachmentLayoutView.translatesAutoresizingMaskIntoConstraints = false
+        attachmentLayoutView.onDidLayoutSubviews = { [weak self] in
+            self?.attachmentLayoutDidUpdate()
+        }
         textInputView.addSubview(attachmentLayoutView)
         attachmentLayoutView.addLayoutGuide(attachmentLayoutGuide)
         attachmentLayoutView.addLayoutGuide(leadingColumnGuide)
@@ -248,10 +252,28 @@ open class AttachmentTextView: PlaceholderTextView {
 
         // Reuse Auto Layout's resolved geometry instead of running four
         // independent fitting passes on every scroll or text layout.
+        isLayingOutAttachments = true
         attachmentLayoutView.layoutIfNeeded()
-        guard attachmentLayoutView.bounds.width > 0 else { return }
+        isLayingOutAttachments = false
 
-        let insets = UIEdgeInsets(
+        guard let insets = resolvedTextContainerInset(),
+              textContainerInset != insets else { return }
+
+        isUpdatingTextContainerInset = true
+        textContainerInset = insets
+        isUpdatingTextContainerInset = false
+    }
+
+    private func attachmentLayoutDidUpdate() {
+        guard !isLayingOutAttachments, !isUpdatingTextContainerInset else { return }
+        guard let insets = resolvedTextContainerInset(),
+              textContainerInset != insets else { return }
+        setNeedsLayout()
+    }
+
+    private func resolvedTextContainerInset() -> UIEdgeInsets? {
+        guard attachmentLayoutView.bounds.width > 0 else { return nil }
+        return UIEdgeInsets(
             top: baseTextContainerInset.top + headerAttachmentsView.bounds.height
                 + topAttachmentsView.bounds.height,
             left: baseTextContainerInset.left + editorColumnGuide.layoutFrame.minX,
@@ -259,10 +281,5 @@ open class AttachmentTextView: PlaceholderTextView {
             right: baseTextContainerInset.right + attachmentLayoutView.bounds.width
                 - editorColumnGuide.layoutFrame.maxX
         )
-        guard textContainerInset != insets else { return }
-
-        isUpdatingTextContainerInset = true
-        textContainerInset = insets
-        isUpdatingTextContainerInset = false
     }
 }
